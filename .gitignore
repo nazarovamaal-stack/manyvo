@@ -16,3 +16,5 @@ node_modules/
 extension/dist/
 artifacts/*.pem
 artifacts/*.key
+/reports/
+/apps/web/AGENTS.md
