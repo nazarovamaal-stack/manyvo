@@ -1685,10 +1685,10 @@ function MetricsView({ data: m }: { data: Metrics }) {
                     {s.pairs} / {s.quota}
                   </td>
                   <td>
-                    {s.quota !== 50
-                      ? "Другая квота"
+                    {s.quota < 50
+                      ? `Не применяется: квота ${s.quota}`
                       : s.t50_seconds === null
-                        ? "Не набраны"
+                        ? "50 ответов ещё не набраны"
                         : Math.ceil(s.t50_seconds / 60) + " мин"}
                   </td>
                 </tr>

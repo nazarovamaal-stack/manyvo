@@ -9,12 +9,13 @@ import {
   waitFor,
 } from "@testing-library/react";
 import Manyvo from "./page";
-import type { User, Study, Claim, Device } from "./types";
+import type { User, Study, Claim, Device, Metrics } from "./types";
 let authenticated = false,
   user: User,
   study: Study,
   devices: Device[] = [],
   claims: Claim[] = [],
+  metricStudies: Metrics["studies"] = [],
   calls: { path: string; method: string; body: Record<string, unknown> }[] = [];
 const reward = {
   id: "reward1",
@@ -61,6 +62,7 @@ beforeEach(() => {
   };
   devices = [];
   claims = [];
+  metricStudies = [];
   calls = [];
   vi.stubGlobal(
     "fetch",
@@ -131,6 +133,17 @@ beforeEach(() => {
             demo_economy: true,
           },
         };
+      else if (path === "/metrics")
+        data = {
+          studies: metricStudies,
+          starts: 0,
+          pairs: 0,
+          completion_percent: null,
+          agreement_percent: null,
+          comparable: 0,
+          ties: 0,
+          missing: 0,
+        };
       else if (path === "/rewards/claims") data = { claims };
       else if (path === "/rewards/reward1/redeem") {
         user = { ...user, balance: 0 };
@@ -191,6 +204,35 @@ test("guest signs in and opens the correct workspace", async () => {
     "owner@test.local",
   );
 });
+test.each([
+  [10, null, "Не применяется: квота 10"],
+  [50, null, "50 ответов ещё не набраны"],
+  [60, null, "50 ответов ещё не набраны"],
+  [60, 3600, "60 мин"],
+  [50, 0, "0 мин"],
+])(
+  "owner sees the T50 state for quota %s and elapsed %s",
+  async (quota, elapsed, expected) => {
+    authenticated = true;
+    user.role = "owner";
+    metricStudies = [
+      {
+        id: "metric-study",
+        title: "Проверка метрики",
+        quota: quota as number,
+        starts: elapsed === null ? 0 : 50,
+        pairs: elapsed === null ? 0 : 50,
+        t50_seconds: elapsed as number | null,
+      },
+    ];
+    window.history.replaceState(null, "", "/#/metrics");
+    render(<Manyvo />);
+    expect(
+      await screen.findByRole("cell", { name: expected as string }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Другая квота")).toBeNull();
+  },
+);
 test("new participant can register with a profile for audience matching", async () => {
   render(<Manyvo />);
   await screen.findByRole("heading", { name: "Рады видеть вас" });

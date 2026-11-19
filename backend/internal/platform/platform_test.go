@@ -145,6 +145,41 @@ func TestPassword(t *testing.T) {
 		t.Fatal("password hash mismatch")
 	}
 }
+func TestMetricsTimeToFiftiethAnswer(t *testing.T) {
+	for _, quota := range []int{50, 60} {
+		t.Run(fmt.Sprintf("quota_%d", quota), func(t *testing.T) {
+			f := setup(t)
+			s := f.opened(quota, 2)
+			check := func(want any) {
+				t.Helper()
+				m, e := f.a.Metrics(f.ctx, f.u)
+				must(t, e)
+				items := m["studies"].([]M)
+				if len(items) != 1 || items[0]["t50_seconds"] != want {
+					t.Fatalf("T50: got %+v, want %v", items, want)
+				}
+			}
+			check(nil)
+			_, e := f.a.DB.Exec(f.ctx, `INSERT INTO users(id,email,name,role,age,country,password_hash)
+				SELECT 'metric-user-'||i, 'metric-'||i||'@test.local', 'Metric participant', 'participant', 25, 'Россия', 'test-fixture'
+				FROM generate_series(1,51) i`)
+			must(t, e)
+			_, e = f.a.DB.Exec(f.ctx, `INSERT INTO answers(id,study_id,user_id,personal_id,prediction_id,accepted_at)
+				SELECT 'metric-answer-'||i, $1, 'metric-user-'||i, $2, $2, $3::double precision+i*30
+				FROM generate_series(49,1,-1) i`, s.ID, s.Options[0].ID, *s.Published)
+			must(t, e)
+			check(nil)
+			_, e = f.a.DB.Exec(f.ctx, "INSERT INTO answers VALUES($1,$2,$3,$4,$4,$5)", "metric-answer-50", s.ID, "metric-user-50", s.Options[0].ID, *s.Published+1500)
+			must(t, e)
+			check(float64(1500))
+			if quota > 50 {
+				_, e = f.a.DB.Exec(f.ctx, "INSERT INTO answers VALUES($1,$2,$3,$4,$4,$5)", "metric-answer-51", s.ID, "metric-user-51", s.Options[0].ID, *s.Published+1800)
+				must(t, e)
+				check(float64(1500))
+			}
+		})
+	}
+}
 func TestImages(t *testing.T) {
 	bad := "data:image/svg+xml;base64,AAAA"
 	if validateImage(&bad) == nil {
