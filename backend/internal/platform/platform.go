@@ -97,23 +97,24 @@ type Option struct {
 	Image    *string `json:"image"`
 }
 type Study struct {
-	ID        string   `json:"id"`
-	OwnerID   string   `json:"owner_id"`
-	Title     string   `json:"title"`
-	Question  string   `json:"question"`
-	Status    string   `json:"status"`
-	Version   int      `json:"version"`
-	Quota     *int     `json:"quota"`
-	AgeMin    *int     `json:"age_min"`
-	AgeMax    *int     `json:"age_max"`
-	Country   string   `json:"country"`
-	Created   float64  `json:"created_at"`
-	Published *float64 `json:"published_at"`
-	Deadline  *float64 `json:"deadline"`
-	Closed    *float64 `json:"closed_at"`
-	Reason    string   `json:"moderation_reason"`
-	Provider  *string  `json:"moderation_provider"`
-	Options   []Option `json:"options"`
+	ID            string   `json:"id"`
+	OwnerID       string   `json:"owner_id"`
+	Title         string   `json:"title"`
+	Question      string   `json:"question"`
+	Status        string   `json:"status"`
+	Version       int      `json:"version"`
+	Quota         *int     `json:"quota"`
+	AgeMin        *int     `json:"age_min"`
+	AgeMax        *int     `json:"age_max"`
+	Country       string   `json:"country"`
+	Created       float64  `json:"created_at"`
+	Published     *float64 `json:"published_at"`
+	Deadline      *float64 `json:"deadline"`
+	ClosureReason *string  `json:"closure_reason,omitempty"`
+	Closed        *float64 `json:"closed_at"`
+	Reason        string   `json:"moderation_reason"`
+	Provider      *string  `json:"moderation_provider"`
+	Options       []Option `json:"options"`
 }
 type Answer struct {
 	Personal   string  `json:"personal_id"`
@@ -133,19 +134,36 @@ type queryer interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 type App struct {
-	DB       *pgxpool.Pool
-	Redis    *redis.Client
-	Demo     bool
-	SeedDemo bool
-	APIKey   string
-	Model    string
-	Origin   string
-	Clock    func() float64
-	HTTP     *http.Client
-	Draw     func(int) (int, error)
+	DB                 *pgxpool.Pool
+	Redis              *redis.Client
+	Demo               bool
+	SeedDemo           bool
+	ModerationProvider string
+	YandexAPIKey       string
+	YandexFolderID     string
+	YandexModel        string
+	APIKey             string
+	AdultTopicCheck    bool
+	AdultTopicModel    string
+	Model              string
+	Origin             string
+	Clock              func() float64
+	HTTP               *http.Client
+	Draw               func(int) (int, error)
 }
 
 func New(ctx context.Context, dsn, redisURL string) (*App, error) {
+	provider := strings.ToLower(strings.TrimSpace(os.Getenv("MODERATION_PROVIDER")))
+	timeout := 15 * time.Second
+	switch provider {
+	case "":
+		provider = "openai"
+	case "openai":
+	case "yandex":
+		timeout = 60 * time.Second
+	default:
+		return nil, errors.New("MODERATION_PROVIDER должен быть openai или yandex")
+	}
 	db, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return nil, err
@@ -165,7 +183,17 @@ func New(ctx context.Context, dsn, redisURL string) (*App, error) {
 	if err = r.Ping(ctx).Err(); err != nil {
 		return nil, err
 	}
-	a := &App{DB: db, Redis: r, Demo: os.Getenv("DEMO_MODE") == "true", SeedDemo: os.Getenv("SEED_DEMO") == "true", APIKey: os.Getenv("OPENAI_API_KEY"), Model: os.Getenv("OPENAI_MODERATION_MODEL"), Origin: os.Getenv("APP_ORIGIN"), Clock: now, HTTP: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}}
+	a := &App{
+		DB: db, Redis: r, Clock: now, Origin: os.Getenv("APP_ORIGIN"),
+		Demo: os.Getenv("DEMO_MODE") == "true", SeedDemo: os.Getenv("SEED_DEMO") == "true",
+		ModerationProvider: provider,
+		APIKey:             os.Getenv("OPENAI_API_KEY"), Model: os.Getenv("OPENAI_MODERATION_MODEL"),
+		YandexAPIKey: os.Getenv("YANDEX_API_KEY"), YandexFolderID: strings.TrimSpace(os.Getenv("YANDEX_FOLDER_ID")),
+		YandexModel: strings.TrimSpace(os.Getenv("YANDEX_MODERATION_MODEL")),
+		HTTP:        &http.Client{Timeout: timeout, CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }},
+	}
+	a.AdultTopicCheck = os.Getenv("OPENAI_ADULT_TOPIC_CHECK") == "true"
+	a.AdultTopicModel = os.Getenv("OPENAI_ADULT_TOPIC_MODEL")
 	if a.Model == "" {
 		a.Model = "omni-moderation-latest"
 	}

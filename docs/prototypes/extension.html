@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Подключение расширения · Manyvo</title>
+  <link rel="stylesheet" href="prototype.css">
+  <script defer src="extension.js"></script>
+</head>
+<body>
+  <header><span class="brand">manyvo<span aria-hidden="true">.</span></span>
+    <nav aria-label="Прототипы"><a href="workspaces.html">Кабинеты</a><a href="index.html">Форматы</a><strong aria-current="page">Расширение</strong></nav>
+  </header>
+  <main>
+    <h1>Расширение для Яндекс Браузера</h1>
+    <p class="lead">Макет первого запуска и компактного окна. Код, баланс и уведомления учебные.</p>
+    <div class="layout">
+      <aside class="card">
+        <label class="stack">Условие проверки
+          <select id="condition">
+            <option value="ok">Обычный сценарий</option>
+            <option value="browser">Другой браузер</option>
+            <option value="account">Вход заказчиком</option>
+            <option value="revoked">Код отозван</option>
+            <option value="offline">Нет связи с сайтом</option>
+            <option value="blocked">Уведомления отключены</option>
+            <option value="empty">Лента пуста</option>
+          </select>
+        </label>
+        <p class="note">Верните обычный сценарий, чтобы повторить действие после ошибки.</p>
+        <button id="restart" class="secondary">Начать сначала</button>
+      </aside>
+      <article class="card compact" aria-label="Макет интерфейса">
+        <section data-screen="download">
+          <h2>Подключить браузер</h2>
+          <p>Для установки понадобится Яндекс Браузер и аккаунт участника Manyvo.</p>
+          <a class="button secondary" href="../../artifacts/manyvo-yandex.zip" download>Скачать ZIP</a>
+          <ol>
+            <li>Распакуйте ZIP в отдельную папку.</li>
+            <li>Введите <code>chrome://extensions/</code> в адресную строку Яндекс Браузера и включите «Режим разработчика».</li>
+            <li>Нажмите «Загрузить распакованное расширение» и выберите папку с <code>manifest.json</code>.</li>
+            <li>Откройте настройки расширения и подключите аккаунт.</li>
+          </ol>
+          <button data-action="installed">Перейти к подключению</button>
+        </section>
+        <section data-screen="pair" hidden>
+          <h2>Код участника</h2>
+          <p>В аккаунте Manyvo откройте «Расширение» и создайте код для этого браузера.</p>
+          <button data-action="issue" class="secondary">Получить учебный код</button>
+          <p id="issued" aria-live="polite"></p>
+          <form id="pair" class="stack">
+            <label class="stack">Адрес Manyvo<input id="origin" type="text" value="http://localhost:3000" required></label>
+            <label class="stack">Учебный код<input id="code" type="text" autocomplete="off" placeholder="Из этого макета" required></label>
+            <button type="submit">Подключить</button>
+          </form>
+        </section>
+        <section data-screen="settings" hidden>
+          <h2>Браузер подключён</h2>
+          <p>Учебный участник · Яндекс Браузер</p>
+          <div class="stack">
+            <button data-action="test" class="secondary">Проверить уведомление</button>
+            <button data-action="feed">Открыть исследования</button>
+            <button data-action="disconnect" class="secondary">Отключить браузер</button>
+          </div>
+        </section>
+        <section data-screen="feed" hidden>
+          <h2>Исследования</h2>
+          <div id="available">
+            <p>Как провести короткий перерыв?</p>
+            <button data-action="survey">Пройти опрос</button>
+          </div>
+          <p id="empty" hidden>Доступных исследований пока нет. Следующее приглашение появится в уведомлениях.</p>
+          <div class="sequence">
+            <button data-action="history" class="secondary">Итоги и награды</button>
+            <button data-action="settings" class="secondary">Настройки</button>
+          </div>
+        </section>
+        <section data-screen="survey" hidden>
+          <h2>Как провести короткий перерыв?</h2>
+          <form id="survey-form" class="stack">
+            <label class="stack personal caption">Что выбрали бы вы?
+              <select name="personal" required><option value="">Выберите</option><option>Прогулка</option><option>Музыка</option><option>Перекус</option></select>
+            </label>
+            <label class="stack prediction caption">Что выберут чаще всего?
+              <select name="forecast" required><option value="">Выберите</option><option>Прогулка</option><option>Музыка</option><option>Перекус</option></select>
+            </label>
+            <button>Отправить пару</button>
+          </form>
+          <div class="sequence"><button data-action="feed" class="secondary">К исследованиям</button></div>
+        </section>
+        <section data-screen="history" hidden>
+          <h2>Итоги и награды</h2>
+          <p id="balance" class="metric">2 балла</p>
+          <p id="receipt" class="success" hidden></p>
+          <p>Завершённое учебное исследование «Утренний напиток». Ваш прогноз «Первый луч» совпал с лидером личных выборов.</p>
+          <p class="success">+1 за ответ · +1 за прогноз</p>
+          <h3>Гарантированные награды</h3>
+          <p>Учебная открытка · 2 балла</p>
+          <button data-action="redeem" class="secondary">Обменять 2 балла</button>
+          <p id="coupon">Полученных купонов пока нет.</p>
+          <button data-action="feed" class="secondary">К исследованиям</button>
+        </section>
+        <p id="message" aria-live="polite"></p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

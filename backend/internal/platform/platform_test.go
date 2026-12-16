@@ -53,7 +53,9 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(e)
 	}
 	a.Demo = true
+	a.ModerationProvider = "openai"
 	a.SeedDemo = false
+	a.AdultTopicCheck = false
 	a.APIKey = "test-key"
 	t.Cleanup(func() {
 		a.DB.Close()
@@ -143,6 +145,12 @@ func TestPassword(t *testing.T) {
 	encoded := password("test-password", "")
 	if !validPassword("test-password", encoded) || validPassword("wrong", encoded) {
 		t.Fatal("password hash mismatch")
+	}
+}
+func TestUnknownModerationProvider(t *testing.T) {
+	t.Setenv("MODERATION_PROVIDER", "misspelled-provider")
+	if _, err := New(t.Context(), "", ""); err == nil || !strings.Contains(err.Error(), "MODERATION_PROVIDER") {
+		t.Fatal("invalid provider should fail startup before any database or provider connection")
 	}
 }
 func TestMetricsTimeToFiftiethAnswer(t *testing.T) {
@@ -577,9 +585,9 @@ func TestOpenAIModerationRejectsAndChecksEveryVariant(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"flagged":false}]}`)), Header: http.Header{}}, nil
 	})}
-	ok, _ := f.a.moderate(f.ctx, s)
-	if !ok || calls != 3 {
-		t.Fatal(ok, calls)
+	verdict := f.a.moderate(f.ctx, s)
+	if verdict.reason != "" || calls != 3 {
+		t.Fatal(verdict, calls)
 	}
 	f.a.HTTP.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"flagged":true}]}`)), Header: http.Header{}}, nil
@@ -595,8 +603,8 @@ func TestOpenAIModerationRejectsAndChecksEveryVariant(t *testing.T) {
 		t.Fatal(s)
 	}
 	f.a.APIKey = ""
-	ok, _ = f.a.moderate(f.ctx, s)
-	if ok {
+	verdict = f.a.moderate(f.ctx, s)
+	if verdict.reason == "" {
 		t.Fatal("missing key allowed")
 	}
 }

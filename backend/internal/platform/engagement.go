@@ -7,12 +7,14 @@ import (
 )
 
 func (a *App) Notifications(ctx context.Context, u User) (M, error) {
-	items, e := objects(ctx, a.DB, "SELECT jsonb_build_object('id',id,'kind',kind,'study_id',study_id,'title',title,'body',body,'created_at',created_at,'read_at',read_at) FROM notifications WHERE user_id=$1 ORDER BY created_at DESC,id LIMIT 200", u.ID)
+	const visible = ` FROM notifications n WHERE n.user_id=$1 AND
+		(n.kind != 'new_study' OR NOT EXISTS (SELECT 1 FROM studies s WHERE s.id=n.study_id AND s.closure_reason='moderation'))`
+	items, e := objects(ctx, a.DB, "SELECT jsonb_build_object('id',id,'kind',kind,'study_id',study_id,'title',title,'body',body,'created_at',created_at,'read_at',read_at)"+visible+" ORDER BY created_at DESC,id LIMIT 200", u.ID)
 	if e != nil {
 		return nil, e
 	}
 	var unread int
-	e = a.DB.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE user_id=$1 AND read_at IS NULL", u.ID).Scan(&unread)
+	e = a.DB.QueryRow(ctx, "SELECT count(*)"+visible+" AND read_at IS NULL", u.ID).Scan(&unread)
 	return M{"notifications": items, "unread": unread}, e
 }
 func (a *App) ReadNotifications(ctx context.Context, u User, ids []string) (M, error) {

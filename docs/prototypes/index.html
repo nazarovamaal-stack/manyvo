@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Форматы опросов · Manyvo</title>
+  <link rel="stylesheet" href="prototype.css">
+  <script defer src="formats.js"></script>
+</head>
+<body>
+  <header>
+    <span class="brand">manyvo<span aria-hidden="true">.</span></span>
+    <nav aria-label="Прототипы"><a href="workspaces.html">Кабинеты</a><strong aria-current="page">Форматы</strong><a href="extension.html">Расширение</a></nav>
+  </header>
+  <main>
+    <h1>Форматы опросов</h1>
+    <p class="lead">Выберите формат и отправьте учебный ответ, чтобы сравнить личный итог с отчётом заказчика.</p>
+    <div class="layout">
+      <aside class="card">
+        <fieldset><legend>Формат исследования</legend>
+          <div class="stack">
+            <label class="choice"><input type="radio" name="format" value="cards" checked> Карточки</label>
+            <label class="choice"><input type="radio" name="format" value="scale"> Шкала 1–5</label>
+            <label class="choice"><input type="radio" name="format" value="rank"> Ранжирование</label>
+          </div>
+        </fieldset>
+        <p id="format-note" class="note"></p>
+        <a href="../survey-formats.md">Сравнение и требования</a>
+      </aside>
+      <article id="survey" class="card" aria-label="Исследование"></article>
+    </div>
+  </main>
+</body>
+</html>

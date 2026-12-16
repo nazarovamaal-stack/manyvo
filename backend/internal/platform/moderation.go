@@ -16,13 +16,52 @@ import (
 
 const queue = "manyvo:moderation"
 
-func (a *App) moderate(ctx context.Context, s Study) (bool, string) {
+type moderationVerdict struct {
+	provider string
+	reason   string
+}
+
+func adultTopicVerdict(topic string) moderationVerdict {
+	subject := map[string]string{
+		"sex": "секс и порнография", "drugs": "наркотики", "alcohol": "алкоголь",
+		"nicotine": "табак и вейпы", "gambling": "азартные игры с денежными ставками",
+	}[topic]
+	return moderationVerdict{"manyvo", "Manyvo не публикует опросы на эту тему (" + subject + "). Измените материалы и отправьте опрос снова."}
+}
+
+func (a *App) moderate(ctx context.Context, s Study) moderationVerdict {
+	texts := []string{s.Title, s.Question}
+	for _, option := range s.Options {
+		texts = append(texts, option.Text)
+	}
+	if topic := adultTopic(texts...); topic != "" {
+		return adultTopicVerdict(topic)
+	}
 	if a.Demo {
-		return true, ""
+		return moderationVerdict{provider: "demo"}
+	}
+	if a.ModerationProvider == "yandex" {
+		return a.moderateYandex(ctx, s)
 	}
 	if a.APIKey == "" {
-		return false, "Добавьте OPENAI_API_KEY в .env и перезапустите API."
+		return moderationVerdict{"openai", "Добавьте OPENAI_API_KEY в .env и перезапустите API."}
 	}
+	if reason := a.checkMaterials(ctx, s); reason != "" {
+		return moderationVerdict{"openai", reason}
+	}
+	if a.AdultTopicCheck {
+		topic, err := a.checkAdultTopics(ctx, s)
+		if err != nil {
+			return moderationVerdict{"openai", err.Error()}
+		}
+		if topic != "" {
+			return adultTopicVerdict(topic)
+		}
+	}
+	return moderationVerdict{provider: "openai"}
+}
+
+func (a *App) checkMaterials(ctx context.Context, s Study) string {
 	for i, o := range s.Options {
 		input := []M{{"type": "text", "text": s.Title + "\n" + s.Question + "\n" + o.Text}}
 		if o.Image != nil && *o.Image != "" {
@@ -31,24 +70,24 @@ func (a *App) moderate(ctx context.Context, s Study) (bool, string) {
 		raw, _ := json.Marshal(M{"model": a.Model, "input": input})
 		req, e := http.NewRequestWithContext(ctx, "POST", "https://api.openai.com/v1/moderations", bytes.NewReader(raw))
 		if e != nil {
-			return false, "Не удалось начать модерацию."
+			return "Не удалось начать модерацию."
 		}
 		req.Header.Set("Authorization", "Bearer "+a.APIKey)
 		req.Header.Set("Content-Type", "application/json")
 		response, e := a.HTTP.Do(req)
 		if e != nil {
-			return false, "OpenAI недоступен. Попробуйте ещё раз."
+			return "OpenAI недоступен. Попробуйте ещё раз."
 		}
 		body, e := io.ReadAll(io.LimitReader(response.Body, 2*1024*1024))
 		response.Body.Close()
 		if e != nil || response.StatusCode != 200 {
 			switch response.StatusCode {
 			case 401:
-				return false, "OpenAI не принял API-ключ."
+				return "OpenAI не принял API-ключ."
 			case 429:
-				return false, "Достигнут лимит OpenAI. Повторите позже."
+				return "Достигнут лимит OpenAI. Повторите позже."
 			}
-			return false, "Не удалось завершить модерацию OpenAI."
+			return "Не удалось завершить модерацию OpenAI."
 		}
 		var result struct {
 			Results []struct {
@@ -56,19 +95,20 @@ func (a *App) moderate(ctx context.Context, s Study) (bool, string) {
 			} `json:"results"`
 		}
 		if json.Unmarshal(body, &result) != nil || len(result.Results) == 0 {
-			return false, "OpenAI вернул неполный результат проверки."
+			return "OpenAI вернул неполный результат проверки."
 		}
 		for _, r := range result.Results {
 			if r.Flagged == nil {
-				return false, "OpenAI вернул неполный результат проверки."
+				return "OpenAI вернул неполный результат проверки."
 			}
 			if *r.Flagged {
-				return false, fmt.Sprintf("Вариант %d не прошёл модерацию. Измените материалы.", i+1)
+				return fmt.Sprintf("Вариант %d не прошёл модерацию. Измените материалы.", i+1)
 			}
 		}
 	}
-	return true, ""
+	return ""
 }
+
 func (a *App) DispatchJobs(ctx context.Context) error {
 	rows, e := a.DB.Query(ctx, "SELECT id FROM moderation_jobs WHERE (state IN ('pending','queued') AND enqueued_at<$1) OR (state='running' AND lease_until<$2) ORDER BY created_at LIMIT 100", a.Clock()-10, a.Clock())
 	if e != nil {
@@ -125,7 +165,7 @@ func (a *App) ProcessJob(ctx context.Context, id string) error {
 	if e != nil || !run {
 		return e
 	}
-	allowed, reason := a.moderate(ctx, s)
+	verdict := a.moderate(ctx, s)
 	return a.transaction(ctx, func(tx pgx.Tx) error {
 		var currentAttempt int
 		var state string
@@ -140,13 +180,9 @@ func (a *App) ProcessJob(ctx context.Context, id string) error {
 			return e
 		}
 		if current.Version == s.Version && current.Status == "moderating" {
-			provider := "openai"
-			if a.Demo {
-				provider = "demo"
-			}
-			if allowed {
+			if verdict.reason == "" {
 				n := a.Clock()
-				_, e = tx.Exec(ctx, "UPDATE studies SET status='open',quota=COALESCE(quota,50),published_at=$1,deadline=$2,moderation_provider=$3 WHERE id=$4", n, n+86400, provider, s.ID)
+				_, e = tx.Exec(ctx, "UPDATE studies SET status='open',quota=COALESCE(quota,50),published_at=$1,deadline=$2,moderation_provider=$3 WHERE id=$4", n, n+86400, verdict.provider, s.ID)
 				if e != nil {
 					return e
 				}
@@ -166,7 +202,7 @@ func (a *App) ProcessJob(ctx context.Context, id string) error {
 					}
 				}
 			} else {
-				_, e = tx.Exec(ctx, "UPDATE studies SET status='draft',moderation_reason=$1,moderation_provider=$2 WHERE id=$3", reason, provider, s.ID)
+				_, e = tx.Exec(ctx, "UPDATE studies SET status='draft',moderation_reason=$1,moderation_provider=$2 WHERE id=$3", verdict.reason, verdict.provider, s.ID)
 				if e != nil {
 					return e
 				}

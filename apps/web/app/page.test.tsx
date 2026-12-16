@@ -191,7 +191,7 @@ async function navigate(path: string) {
 test("guest signs in and opens the correct workspace", async () => {
   user.role = "owner";
   render(<Manyvo />);
-  await screen.findByRole("heading", { name: "Рады видеть вас" });
+  await screen.findByRole("heading", { name: "Вход" });
   fireEvent.change(screen.getByLabelText("Электронная почта"), {
     target: { value: "owner@test.local" },
   });
@@ -235,7 +235,7 @@ test.each([
 );
 test("new participant can register with a profile for audience matching", async () => {
   render(<Manyvo />);
-  await screen.findByRole("heading", { name: "Рады видеть вас" });
+  await screen.findByRole("heading", { name: "Вход" });
   fireEvent.click(
     screen.getByRole("button", { name: "Нет аккаунта? Зарегистрироваться" }),
   );
@@ -249,7 +249,7 @@ test("new participant can register with a profile for audience matching", async 
     target: { value: "strong-password" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Создать аккаунт" }));
-  await screen.findByRole("heading", { name: "Новый взгляд — ваш" });
+  await screen.findByRole("heading", { name: "Исследования" });
   expect(calls.find((c) => c.path === "/register")?.body).toMatchObject({
     name: "Новый участник",
     role: "participant",
@@ -260,12 +260,23 @@ test("new participant can register with a profile for audience matching", async 
 test("participant submits both choices and sees the receipt", async () => {
   authenticated = true;
   render(<Manyvo />);
-  await screen.findByRole("heading", { name: "Новый взгляд — ваш" });
+  await screen.findByRole("heading", { name: "Исследования" });
   await navigate("/study/s1");
   await screen.findByRole("heading", { name: "Выбираем заголовок" });
-  const radios = screen.getAllByRole("radio");
-  fireEvent.click(radios[0]);
-  fireEvent.click(radios[3]);
+  fireEvent.click(screen.getByRole("radio", { name: /Вариант A/ }));
+  fireEvent.click(screen.getByRole("button", { name: "К прогнозу" }));
+  expect(calls.some((c) => c.path.endsWith("/answer"))).toBe(false);
+  fireEvent.click(screen.getByRole("radio", { name: /Вариант B/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Назад к выбору" }));
+  expect(
+    (screen.getByRole("radio", { name: /Вариант A/ }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "К прогнозу" }));
+  expect(
+    (screen.getByRole("radio", { name: /Вариант B/ }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Отправить два ответа" }));
   await screen.findByRole("heading", { name: "Спасибо за ваш выбор" });
   expect(calls.find((c) => c.path.endsWith("/answer"))?.body).toEqual({
@@ -290,7 +301,7 @@ test("open study does not render owner distributions", async () => {
 test("creating a connection shows the token even after the device list refreshes", async () => {
   authenticated = true;
   render(<Manyvo />);
-  await screen.findByRole("heading", { name: "Новый взгляд — ваш" });
+  await screen.findByRole("heading", { name: "Исследования" });
   await navigate("/extension");
   await screen.findByRole("heading", { name: "Расширение Manyvo" });
   fireEvent.click(
@@ -303,7 +314,7 @@ test("creating a connection shows the token even after the device list refreshes
 test("redemption shows the issued coupon and retains it across the balance refresh", async () => {
   authenticated = true;
   render(<Manyvo />);
-  await screen.findByRole("heading", { name: "Новый взгляд — ваш" });
+  await screen.findByRole("heading", { name: "Исследования" });
   await navigate("/rewards");
   await screen.findByRole("heading", { name: "Награды за ваше мнение" });
   fireEvent.click(screen.getByRole("button", { name: "Гарантированные" }));

@@ -74,7 +74,7 @@ func (a *App) Save(ctx context.Context, u User, id string, d Draft) (M, error) {
 		if s.Status != "draft" || s.Version != d.Version {
 			return &Fault{409, "Черновик изменён или уже отправлен. Обновите страницу."}
 		}
-		_, e = tx.Exec(ctx, "UPDATE studies SET title=$1,question=$2,quota=$3,age_min=$4,age_max=$5,country=$6,version=version+1,moderation_reason='' WHERE id=$7", d.Title, d.Question, d.Quota, d.AgeMin, d.AgeMax, d.Country, id)
+		_, e = tx.Exec(ctx, "UPDATE studies SET title=$1,question=$2,quota=$3,age_min=$4,age_max=$5,country=$6,version=version+1,moderation_reason='',moderation_provider=NULL WHERE id=$7", d.Title, d.Question, d.Quota, d.AgeMin, d.AgeMax, d.Country, id)
 		if e != nil {
 			return e
 		}
@@ -113,7 +113,7 @@ func (a *App) Publish(ctx context.Context, u User, id string) (M, error) {
 				return &Fault{400, "Заполните каждый вариант."}
 			}
 		}
-		if _, e = tx.Exec(ctx, "UPDATE studies SET status='moderating',version=version+1,moderation_reason='' WHERE id=$1", id); e != nil {
+		if _, e = tx.Exec(ctx, "UPDATE studies SET status='moderating',version=version+1,moderation_reason='',moderation_provider=NULL WHERE id=$1", id); e != nil {
 			return e
 		}
 		_, e = tx.Exec(ctx, "INSERT INTO moderation_jobs(id,study_id,version,created_at) VALUES($1,$2,$3,$4)", ID(), id, s.Version+1, a.Clock())
@@ -311,6 +311,9 @@ func (a *App) Detail(ctx context.Context, u User, id string, opened bool) (M, er
 	answered := ae == nil
 	if ae != nil && !errors.Is(ae, pgx.ErrNoRows) {
 		return nil, ae
+	}
+	if !owner && !answered && s.ClosureReason != nil && *s.ClosureReason == "moderation" {
+		return nil, forbidden()
 	}
 	if !owner && (!(s.Status == "open" || s.Status == "closed") || (!answered && !eligible(u, s))) {
 		return nil, forbidden()

@@ -89,7 +89,8 @@ func (a *App) Handler() http.Handler {
 			if a.SeedDemo {
 				accounts = DemoAccounts
 			}
-			respond(w, M{"demo": a.Demo, "demo_accounts": accounts, "moderation": "openai", "demo_economy": true}, nil)
+			checkTopics := !a.Demo && (a.ModerationProvider == "yandex" || a.AdultTopicCheck)
+			respond(w, M{"demo": a.Demo, "demo_accounts": accounts, "moderation": a.ModerationProvider, "adult_topic_check": checkTopics, "demo_economy": true}, nil)
 			return
 		}
 		if (path == "/api/login" || path == "/api/register") && method == "POST" {

@@ -45,6 +45,7 @@ export interface Study {
   created_at: number;
   deadline?: number;
   closed_at?: number;
+  closure_reason?: "deadline" | "quota" | "moderation" | null;
   complete?: boolean;
   moderation_reason?: string;
   my_answer: {
